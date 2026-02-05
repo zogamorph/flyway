@@ -42,6 +42,7 @@ public class FlywayModel extends FlywayEnvironmentModel {
     private Boolean outputLogsInJson;
     private String provisionMode;
     private String color;
+    private String deleteMigrationsFile;
 
     public static FlywayModel defaults(){
         FlywayModel model = new FlywayModel();
@@ -95,6 +96,7 @@ public class FlywayModel extends FlywayEnvironmentModel {
         model.setProvisionMode("provision");
         model.setReportEnabled(false);
         model.setColor("auto");
+        model.setDeleteMigrationsFile("delete_migrations.json");
         return model;
     }
 
@@ -111,6 +113,7 @@ public class FlywayModel extends FlywayEnvironmentModel {
         result.outputType = outputType.merge(otherPojo.outputType);
         result.provisionMode = provisionMode.merge(otherPojo.provisionMode);
         result.color = color.merge(otherPojo.color);
+        result.deleteMigrationsFile = deleteMigrationsFile.merge(otherPojo.deleteMigrationsFile);
         result.setReportFilename(getReportFilename().merge(otherPojo.getReportFilename()));
         result.setEncoding(getEncoding().merge(otherPojo.getEncoding()));
         result.setDetectEncoding(getDetectEncoding().merge(otherPojo.getDetectEncoding()));

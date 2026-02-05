@@ -1329,6 +1329,11 @@ public class ClassicConfiguration implements Configuration {
             : getModernFlyway().getTablespace();
     }
 
+    @Override
+    public String getDeleteMigrationsFile() {
+        return getModernFlyway().getDeleteMigrationsFile();
+    }
+
     public void setTablespace(final String tablespaceProp) {
         getModernFlyway().setTablespace(tablespaceProp);
     }

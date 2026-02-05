@@ -25,12 +25,8 @@ import org.flywaydb.core.api.FlywayException;
 import org.flywaydb.core.api.MigrationInfo;
 import org.flywaydb.core.api.MigrationState;
 import org.flywaydb.core.api.MigrationVersion;
-import org.flywaydb.core.api.callback.Event;
-import org.flywaydb.core.api.configuration.Configuration;
-import org.flywaydb.core.api.executor.Context;
-import org.flywaydb.core.api.output.CommandResultFactory;
-import org.flywaydb.core.api.output.MigrateResult;
-import org.flywaydb.core.api.resolver.ResolvedMigration;
+import org.flywaydb.core.api.CoreMigrationType;
+import org.flywaydb.core.api.ResourceProvider;
 import org.flywaydb.core.internal.callback.CallbackExecutor;
 import org.flywaydb.core.internal.database.base.Connection;
 import org.flywaydb.core.internal.database.base.Database;
@@ -41,10 +37,9 @@ import org.flywaydb.core.internal.info.MigrationInfoServiceImpl;
 import org.flywaydb.core.internal.jdbc.ExecutionTemplateFactory;
 import org.flywaydb.core.internal.resolver.CompositeMigrationResolver;
 import org.flywaydb.core.internal.schemahistory.SchemaHistory;
-import org.flywaydb.core.internal.util.*;
+import org.flywaydb.core.internal.util.DeleteMigrationsJsonHandler;
 
-import java.sql.SQLException;
-import java.util.*;
+import java.util.List;
 
 @CustomLog
 public class DbMigrate {
@@ -58,6 +53,7 @@ public class DbMigrate {
     private final CompositeMigrationResolver migrationResolver;
     private final Configuration configuration;
     private final CallbackExecutor<Event> callbackExecutor;
+    private final ResourceProvider resourceProvider;
     /**
      * The connection to use to perform the actual database migrations.
      */
@@ -72,7 +68,7 @@ public class DbMigrate {
 
     public DbMigrate(Database database,
                      SchemaHistory schemaHistory, Schema schema, CompositeMigrationResolver migrationResolver,
-                     Configuration configuration, CallbackExecutor callbackExecutor) {
+                     Configuration configuration, CallbackExecutor callbackExecutor, ResourceProvider resourceProvider) {
         this.database = database;
         this.connectionUserObjects = database.getMigrationConnection();
         this.schemaHistory = schemaHistory;
@@ -80,6 +76,7 @@ public class DbMigrate {
         this.migrationResolver = migrationResolver;
         this.configuration = configuration;
         this.callbackExecutor = callbackExecutor;
+        this.resourceProvider = resourceProvider;
         this.progress = configuration.createProgress("migrate");
     }
 
@@ -177,6 +174,13 @@ public class DbMigrate {
      * @return The number of newly applied migrations.
      */
     private Integer migrateGroup(boolean firstRun) {
+        // Handle delete migrations from JSON file
+        DeleteMigrationsJsonHandler deleteHandler = new DeleteMigrationsJsonHandler(resourceProvider, configuration);
+        List<DeleteMigrationEntry> deleteEntries = deleteHandler.parseDeleteMigrations();
+        if (!deleteEntries.isEmpty()) {
+            markRepeatableMigrationsAsDeleted(deleteEntries);
+        }
+
         MigrationInfoServiceImpl infoService =
                 new MigrationInfoServiceImpl(migrationResolver, schemaHistory, database, configuration,
                                              configuration.getTarget(), configuration.isOutOfOrder(), ValidatePatternUtils.getIgnoreAllPattern(), configuration.getCherryPick());
@@ -437,5 +441,26 @@ public class DbMigrate {
 
     private String doQuote(String text) {
         return "\"" + text + "\"";
+    }
+
+    private void markRepeatableMigrationsAsDeleted(List<DeleteMigrationEntry> deleteEntries) {
+        List<AppliedMigration> appliedMigrations = schemaHistory.allAppliedMigrations();
+        for (DeleteMigrationEntry entry : deleteEntries) {
+            for (AppliedMigration applied : appliedMigrations) {
+                if (applied.getType() == CoreMigrationType.SQL && applied.getVersion() == null && // repeatable
+                    entry.getDescription().equals(applied.getDescription()) &&
+                    (entry.getChecksum() == null || entry.getChecksum().equals(applied.getChecksum()))) {
+                    // Found matching repeatable migration
+                    try {
+                        schemaHistory.addAppliedMigration(null, applied.getDescription(), CoreMigrationType.DELETE,
+                            applied.getScript(), applied.getChecksum(), 0, true);
+                        LOG.info("Marked repeatable migration '" + entry.getDescription() + "' as deleted.");
+                    } catch (Exception e) {
+                        LOG.warn("Failed to mark repeatable migration '" + entry.getDescription() + "' as deleted: " + e.getMessage());
+                    }
+                    break; // Only mark the first match
+                }
+            }
+        }
     }
 }

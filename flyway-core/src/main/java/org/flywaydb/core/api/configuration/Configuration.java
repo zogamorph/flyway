@@ -337,6 +337,13 @@ public interface Configuration {
     String getTablespace();
 
     /**
+     * The filename of the JSON file containing repeatable migrations to mark as deleted before migration.
+     *
+     * @return The filename of the delete migrations JSON file. (default: delete_migrations.json)
+     */
+    String getDeleteMigrationsFile();
+
+    /**
      * The default schema managed by Flyway. This schema name is case-sensitive. If not specified, but <i>schemas</i>
      * is, Flyway uses the first schema in that list. If that is also not specified, Flyway uses the default schema for the
      * database connection.

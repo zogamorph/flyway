@@ -81,7 +81,8 @@ public class FlywayExecutor {
             Schema defaultSchema,
             Schema[] schemas,
             CallbackExecutor<Event> callbackExecutor,
-            StatementInterceptor statementInterceptor);
+            StatementInterceptor statementInterceptor,
+            ResourceProvider resourceProvider);
     }
 
     /**
@@ -242,7 +243,8 @@ public class FlywayExecutor {
                 defaultSchema,
                 schemas.getRight().toArray(Schema[]::new),
                 callbackExecutor,
-                statementInterceptor);
+                statementInterceptor,
+                resourceProvider);
         } finally {
             IOUtils.close(database);
             if (statementInterceptor instanceof AutoCloseable) {
